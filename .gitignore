@@ -1,0 +1,7 @@
+geco/*
+nsc/*
+gecoCorpus/*
+*.Rproj*
+*.DS_Store
+tokenizers/*.json
+analysis/csv/*.csv

@@ -1,0 +1,135 @@
+---
+title: "nscCleaning"
+author: "Kien Nguyen"
+date: "2024-12-11"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(readr)
+library(ggplot2)
+library(lme4)
+library(dplyr)
+```
+
+```{r}
+nsc <- read_csv("../csv/NSCwithScoresKENLM.csv")
+
+nsc <- 
+  nsc %>% 
+  select(WorkerId, meanItemRT, RT, word, item, zone, score_4257, score_8257, score_20257, score_50257, label_4257, label_8257, label_20257, label_50257, freq) %>%
+  pivot_wider(values_from = RT, names_from = WorkerId) %>%
+  mutate(len=nchar(word)) %>%
+  mutate(prev_4257=lag(score_4257), prev2_4257=lag(prev_4257)) %>%
+  mutate(prev_8257=lag(score_8257), prev2_8257=lag(prev_8257)) %>%
+  mutate(prev_20257=lag(score_20257), prev2_20257=lag(prev_20257)) %>%
+  mutate(prev_50257=lag(score_50257), prev2_50257=lag(prev_50257)) %>%
+  mutate(prevLabel_4257=lag(label_4257)) %>% 
+  mutate(prevLabel_8257=lag(label_8257)) %>%
+  mutate(prevLabel_20257=lag(label_20257)) %>%
+  mutate(prevLabel_50257=lag(label_50257)) %>%
+  mutate(prev_freq=lag(freq), prev2_freq=lag(prev_freq), prev_len=lag(len), prev2_len=lag(prev_len)) %>% 
+  mutate(next_4257 = lead(score_4257)) %>% 
+  group_by(item) %>% 
+  filter(zone != max(zone), !(zone %in% c(1,2,3))) %>% 
+  ungroup() %>% 
+  filter(score_4257 != 0, score_8257 != 0, score_20257 != 0, score_50257 != 0) %>%
+  filter(prev_4257 != 0, prev_8257 != 0, prev_20257 != 0, prev_50257 != 0) %>%
+  filter(prev2_4257 != 0, prev2_8257 != 0, prev2_20257 != 0, prev2_50257 != 0) %>%
+  filter(next_4257 != 0) %>%
+  filter(freq!=0, prev_freq != 0, prev2_freq != 0) %>%
+  mutate(freq = log(freq), prev_freq = log(prev_freq), prev2_freq = log(prev2_freq)) %>% 
+  pivot_longer(cols = c(14:193), names_to="WorkerId", values_to="RT") %>% # the cols value has to be range of collumn that has the score
+  mutate(WorkerId=as.factor(WorkerId)) %>%
+  drop_na() %>% 
+  select(-next_4257)
+```
+
+```{r}
+write.csv(nsc, "../csv/nscWithKENLM.csv")
+```
+
+```{r}
+nsc <- read_csv("../csv/NSCwithScoresLSTM.csv")
+
+nsc <- 
+  nsc %>% 
+  select(WorkerId, meanItemRT, RT, word, item, zone, score_257, score_4257, score_8257, score_20257, score_50257, label_257, label_4257, label_8257, label_20257, label_50257, freq) %>%
+  pivot_wider(values_from = RT, names_from = WorkerId) %>%
+  mutate(len=nchar(word)) %>% 
+  mutate(prev_257=lag(score_257), prev2_257=lag(prev_257)) %>% 
+  mutate(prev_4257=lag(score_4257), prev2_4257=lag(prev_4257)) %>% 
+  mutate(prev_8257=lag(score_8257), prev2_8257=lag(prev_8257)) %>%
+  mutate(prev_20257=lag(score_20257), prev2_20257=lag(prev_20257)) %>%
+  mutate(prev_50257=lag(score_50257), prev2_50257=lag(prev_50257)) %>%
+  mutate(prevLabel_257=lag(label_257)) %>% 
+  mutate(prevLabel_4257=lag(label_4257)) %>% 
+  mutate(prevLabel_8257=lag(label_8257)) %>%
+  mutate(prevLabel_20257=lag(label_20257)) %>%
+  mutate(prevLabel_50257=lag(label_50257)) %>%
+  mutate(prev_freq=lag(freq), prev2_freq=lag(prev_freq), prev_len=lag(len), prev2_len=lag(prev_len)) %>%
+  mutate(next_4257 = lead(score_4257)) %>% 
+  group_by(item) %>% 
+  filter(zone != max(zone), !(zone %in% c(1,2,3))) %>% 
+  ungroup() %>% 
+  filter(score_257 != 0, score_4257 != 0, score_8257 != 0, score_20257 != 0, score_50257 != 0) %>%
+  filter(prev_257 != 0, prev_4257 != 0, prev_8257 != 0, prev_20257 != 0, prev_50257 != 0) %>%
+  filter(prev2_257 != 0, prev2_4257 != 0, prev2_8257 != 0, prev2_20257 != 0, prev2_50257 != 0) %>%
+  filter(next_4257 != 0) %>%
+  filter(freq!=0, prev_freq != 0, prev2_freq != 0) %>%
+  mutate(freq = log(freq), prev_freq = log(prev_freq), prev2_freq = log(prev2_freq)) %>% 
+  pivot_longer(cols = c(16:195), names_to="WorkerId", values_to="RT") %>% # the cols value has to be range of collumn that has the score
+  mutate(WorkerId=as.factor(WorkerId)) %>%
+  drop_na() %>%
+  select(-next_4257)
+```
+
+```{r}
+write.csv(nsc, "../csv/nscWithLSTM.csv")
+```
+
+
+```{r}
+nsc_raw <- read_csv("../csv/NSCwithScoresGPT2.csv")
+
+nsc <- 
+  nsc_raw %>% 
+  select(WorkerId, meanItemRT, RT, word, item, zone, score_4257, score_8257, score_20257, score_50257, score_corr_4257, score_corr_8257, score_corr_20257, score_corr_50257, label_4257, label_8257, label_20257, label_50257, freq) %>%
+  pivot_wider(values_from = RT, names_from = WorkerId) %>%
+  mutate(len=nchar(word)) %>% 
+  mutate(prev_4257=lag(score_4257), prev2_4257=lag(prev_4257)) %>% 
+  mutate(prev_8257=lag(score_8257), prev2_8257=lag(prev_8257)) %>%
+  mutate(prev_20257=lag(score_20257), prev2_20257=lag(prev_20257)) %>%
+  mutate(prev_50257=lag(score_50257), prev2_50257=lag(prev_50257)) %>%
+  mutate(prev_corr_4257=lag(score_corr_4257), prev2_corr_4257=lag(prev_corr_4257)) %>% 
+  mutate(prev_corr_8257=lag(score_corr_8257), prev2_corr_8257=lag(prev_corr_8257)) %>%
+  mutate(prev_corr_20257=lag(score_corr_20257), prev2_corr_20257=lag(prev_corr_20257)) %>%
+  mutate(prev_corr_50257=lag(score_corr_50257), prev2_corr_50257=lag(prev_corr_50257)) %>%
+  mutate(prevLabel_4257=lag(label_4257)) %>% 
+  mutate(prevLabel_8257=lag(label_8257)) %>%
+  mutate(prevLabel_20257=lag(label_20257)) %>%
+  mutate(prevLabel_50257=lag(label_50257)) %>%
+  mutate(prev_freq=lag(freq), prev2_freq=lag(prev_freq), prev_len=lag(len), prev2_len=lag(prev_len)) %>%
+  mutate(next_4257 = lead(score_4257)) %>% 
+  group_by(item) %>% 
+  filter(zone != max(zone), !(zone %in% c(1,2,3))) %>% 
+  ungroup() %>% 
+  filter(score_4257 != 0, score_8257 != 0, score_20257 != 0, score_50257 != 0) %>%
+  filter(prev_4257 != 0, prev_8257 != 0, prev_20257 != 0, prev_50257 != 0) %>%
+  filter(prev2_4257 != 0, prev2_8257 != 0, prev2_20257 != 0, prev2_50257 != 0) %>%
+  filter(next_4257 != 0) %>%
+  filter(freq!=0, prev_freq != 0, prev2_freq != 0) %>%
+  mutate(freq = log(freq), prev_freq = log(prev_freq), prev2_freq = log(prev2_freq)) %>%
+  pivot_longer(cols = c(18:197), names_to="WorkerId", values_to="RT") %>% # the cols value has to be range of column that has the score
+  mutate(WorkerId=as.factor(WorkerId)) %>%
+  drop_na() %>%
+  select(-next_4257)
+
+nsc
+write.csv(nsc, "../csv/nscWithGPT2.csv")
+```
+
+```{r}
+```

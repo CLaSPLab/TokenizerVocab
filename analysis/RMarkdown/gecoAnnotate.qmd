@@ -1,0 +1,115 @@
+---
+title: "gecoAnnotate"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    embed-resources: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(readr)
+library(ggplot2)
+library(lme4)
+library(dplyr)
+library(stringr)
+library(readxl)
+```
+
+```{r}
+gecoKey <- read_csv("./csv/gecoKey.csv")
+
+geco_4257 <- read_csv("./csv/gecoMerge/4257lstmCombined.csv") %>% 
+  select(text, index, score, justWord, label) %>% 
+  merge(gecoKey, by=c("text", "index")) %>% 
+  mutate(len = nchar(justWord)) %>% 
+  select(WORD_ID, text, index, score, label, len) %>% 
+  arrange(text, index) %>% 
+  rename("score_4257" = "score", "label_4257"="label") 
+
+geco_8257 <- read_csv("./csv/gecoMerge/8257lstmCombined.csv") %>% 
+  select(text, index, score, justWord, label) %>% 
+  merge(gecoKey, by=c("text", "index")) %>% 
+  select(WORD_ID, score, label) %>% 
+  rename("score_8257" = "score", "label_8257"="label") 
+
+geco_20257 <- read_csv("./csv/gecoMerge/20257lstmCombined.csv") %>% 
+  select(text, index, score, justWord, label) %>% 
+  merge(gecoKey, by=c("text", "index")) %>% 
+  select(WORD_ID, score, label) %>% 
+  rename("score_20257" = "score", "label_20257"="label") 
+
+geco_50257 <- read_csv("./csv/gecoMerge/50257lstmCombined.csv") %>% 
+  select(text, index, score, justWord, label) %>% 
+  merge(gecoKey, by=c("text", "index")) %>% 
+  select(WORD_ID, score, label) %>% 
+  rename("score_50257" = "score", "label_50257"="label") 
+  
+```
+
+```{r}
+et <- read_csv("../geco/geco_with_freq.csv") %>% 
+  select(PP_NR, WORD_ID, WORD, WORD_GAZE_DURATION, WORD_GO_PAST_TIME, WORD_TOTAL_READING_TIME, WORD_FREQ)
+```
+
+```{r}
+gecoFreq <- et %>% 
+  select(WORD_ID, WORD, WORD_FREQ) %>% 
+  distinct()
+```
+
+```{r}
+gecoSimple <- geco_4257 %>% 
+  merge(geco_8257, by="WORD_ID") %>% 
+  merge(geco_20257, by="WORD_ID") %>%  
+  merge(geco_50257, by="WORD_ID") %>% 
+  merge(gecoFreq, by="WORD_ID") %>% 
+  rename(freq=WORD_FREQ) %>% 
+  arrange(text, index) %>% 
+  mutate(prev_4257=lag(score_4257), prev2_4257=lag(prev_4257)) %>% 
+  mutate(prev_8257=lag(score_8257), prev2_8257=lag(prev_8257)) %>%
+  mutate(prev_20257=lag(score_20257), prev2_20257=lag(prev_20257)) %>%
+  mutate(prev_50257=lag(score_50257), prev2_50257=lag(prev_50257)) %>%
+  mutate(prevLabel_4257=lag(label_4257)) %>% 
+  mutate(prevLabel_8257=lag(label_8257)) %>%
+  mutate(prevLabel_20257=lag(label_20257)) %>%
+  mutate(prevLabel_50257=lag(label_50257)) %>%
+  mutate(prev_freq=lag(freq), prev2_freq=lag(prev_freq), prev_len=lag(len), prev2_len=lag(prev_len)) %>%
+  mutate(next_4257 = lead(score_4257)) %>% 
+  group_by(text) %>% 
+  filter(index != max(index), !(index %in% c(1,2,3))) %>% 
+  ungroup() %>% 
+  filter(score_4257 != 0, score_8257 != 0, score_20257 != 0, score_50257 != 0) %>%
+  filter(prev_4257 != 0, prev_8257 != 0, prev_20257 != 0, prev_50257 != 0) %>%
+  filter(prev2_4257 != 0, prev2_8257 != 0, prev2_20257 != 0, prev2_50257 != 0) %>%
+  filter(next_4257 != 0) %>% 
+  filter(freq!=0, prev_freq != 0, prev2_freq != 0) %>%
+  mutate(freq = log(freq), prev_freq = log(prev_freq), prev2_freq = log(prev2_freq)) %>% 
+  select(-next_4257)
+
+write_csv(gecoSimple, "./csv/gecoSimple.csv")
+```
+
+
+```{r}
+etFull <- et %>% 
+  merge(
+    gecoSimple %>%
+      select(-WORD), 
+    by="WORD_ID") %>% 
+  select(-WORD_FREQ) %>% 
+  drop_na() %>% 
+  filter(WORD_GAZE_DURATION != ".", WORD_GO_PAST_TIME != ".", WORD_TOTAL_READING_TIME != ".")
+
+write_csv(etFull, "./csv/gecoFull.csv")
+```
+
+```{r}
+geco_nopunct <- read_csv("./csv/gecoMerge/4257lstmCombined.csv") %>% 
+  select(text, index, justWord) 
+
+write_csv(geco_nopunct, "./csv/gecoNoPunct.csv")
+```
+

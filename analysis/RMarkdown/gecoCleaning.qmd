@@ -1,0 +1,57 @@
+---
+title: "gecoCleaning"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    embed-resources: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(readr)
+library(ggplot2)
+library(lme4)
+library(dplyr)
+library(stringr)
+library(readxl)
+```
+
+```{r}
+et <- read_excel("./geco/MonolingualReadingData.xlsx", sheet = 1)
+```
+
+```{r}
+et <- et %>% 
+  select(PP_NR, WORD_ID, WORD, WORD_GAZE_DURATION,  WORD_GO_PAST_TIME, WORD_TOTAL_READING_TIME)
+
+# Collect the full text
+etByText <- et %>% 
+  select(WORD_ID, WORD) %>% 
+  unique() %>% 
+  mutate(WORD = sub(" ", "", WORD)) %>% 
+  mutate(TEXT = sapply(str_split(WORD_ID, "-"), `[`, 1)) %>% 
+  group_by(TEXT) %>% 
+  summarize(sentence = paste0(WORD, collapse=" "))
+```
+
+```{r}
+for (i in 1:4) {
+  writeLines(etByText[[2]][i], paste(c("./geco/text_", i, ".txt"), collapse=""))
+}
+```
+
+```{r}
+etClean <- et %>% 
+  select(WORD_ID, WORD) %>% 
+  unique() %>% 
+  mutate(WORD = sub(" ", "", WORD)) %>% 
+  mutate(TEXT = sapply(str_split(WORD_ID, "-"), `[`, 1)) %>% 
+  group_by(TEXT) %>% 
+  mutate(index = row_number()) %>% 
+  rename("text" = "TEXT", "word"="WORD")
+
+write_csv(etClean, "./csv/gecoKey.csv")
+```
+

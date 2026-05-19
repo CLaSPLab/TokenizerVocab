@@ -1,0 +1,506 @@
+---
+title: "splitWordsAnalysis"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    embed-resources: true
+---
+
+## Investigate Split Words
+
+This analysis compares the residuals of split and unsplit words. This corresponds to Experiment 3 of the manuscript. 
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(readr)
+library(ggplot2)
+library(lme4)
+library(dplyr)
+library(tidymodels)
+library(multilevelmod)
+library(ggpubr)
+```
+
+### Comparing Different Models on Split Words
+
+#### Reading in the data and split into different vocabulary sizes
+
+```{r}
+datasetLSTM <- read_csv("../../csv/nscWithLSTM.csv")[c(1)]
+datasetKenLM <- read_csv("../../csv/nscWithKENLM.csv")[-c(1)] 
+datasetGPT2 <- read_csv("../../csv/nscWithGPT2.csv")[-c(1)] 
+```
+#### LSTM
+
+```{r}
+#Spliting each vocab size into its own dataframe, with labels for whether the previous word of a word is split or unsplit
+
+LSTM_4257 <- datasetLSTM %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_4257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_4257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, score_4257, label_4257, labelBin, prevLabelBin, prev_4257, prev2_4257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) %>% 
+  rename(
+    score = score_4257,
+    prev = prev_4257,
+    prev2 = prev2_4257,
+    label = label_4257
+  )
+
+LSTM_8257 <- datasetLSTM %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_8257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_8257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, score_8257, label_8257, labelBin, prevLabelBin, prev_8257, prev2_8257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) %>% 
+  rename(
+    score = score_8257,
+    prev = prev_8257,
+    prev2 = prev2_8257,
+    label = label_8257
+  )
+
+LSTM_20257 <- datasetLSTM %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_20257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_20257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, score_20257, label_20257, labelBin, prevLabelBin, prev_20257, prev2_20257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) %>% 
+  rename(
+    score = score_20257,
+    prev = prev_20257,
+    prev2 = prev2_20257,
+    label = label_20257
+  )
+
+LSTM_50257 <- datasetLSTM %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_50257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_50257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, score_50257, label_50257, labelBin, prevLabelBin, prev_50257, prev2_50257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) %>% 
+  rename(
+    score = score_50257,
+    prev = prev_50257,
+    prev2 = prev2_50257,
+    label = label_50257
+  )
+```
+
+#### GPT2
+
+```{r}
+#Spliting each vocab size into its own dataframe, with labels for whether the previous word of a word is split or unsplit
+
+GPT_4257 <- datasetGPT2 %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_4257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_4257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, score_4257, label_4257, labelBin, prevLabelBin, prev_4257, prev2_4257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) %>% 
+  rename(
+    score = score_4257,
+    prev = prev_4257,
+    prev2 = prev2_4257,
+    label = label_4257
+  )
+
+GPT_8257 <- datasetGPT2 %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_8257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_8257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, score_8257, label_8257, labelBin, prevLabelBin, prev_8257, prev2_8257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) %>% 
+  rename(
+    score = score_8257,
+    prev = prev_8257,
+    prev2 = prev2_8257,
+    label = label_8257
+  )
+
+GPT_20257 <- datasetGPT2 %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_20257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_20257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, score_20257, label_20257, labelBin, prevLabelBin, prev_20257, prev2_20257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) %>% 
+  rename(
+    score = score_20257,
+    prev = prev_20257,
+    prev2 = prev2_20257,
+    label = label_20257
+  )
+
+GPT_50257 <- datasetGPT2 %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_50257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_50257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, score_50257, label_50257, labelBin, prevLabelBin, prev_50257, prev2_50257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) %>% 
+  rename(
+    score = score_50257,
+    prev = prev_50257,
+    prev2 = prev2_50257,
+    label = label_50257
+  )
+```
+#### KenLM
+
+```{r}
+#Spliting each vocab size into its own dataframe, with labels for whether the previous word of a word is split or unsplit
+
+kenLM_4257 <- datasetKenLM %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_4257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_4257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, score_4257, label_4257, labelBin, prevLabelBin, prev_4257, prev2_4257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) %>% 
+  rename(
+    score = score_4257,
+    prev = prev_4257,
+    prev2 = prev2_4257,
+    label = label_4257
+  )
+
+kenLM_8257 <- datasetKenLM %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_8257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_8257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, score_8257, label_8257, labelBin, prevLabelBin, prev_8257, prev2_8257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) %>% 
+  rename(
+    score = score_8257,
+    prev = prev_8257,
+    prev2 = prev2_8257,
+    label = label_8257
+  )
+
+kenLM_20257 <- datasetKenLM %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_20257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_20257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, score_20257, label_20257, labelBin, prevLabelBin, prev_20257, prev2_20257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) %>% 
+  rename(
+    score = score_20257,
+    prev = prev_20257,
+    prev2 = prev2_20257,
+    label = label_20257
+  )
+
+kenLM_50257 <- datasetKenLM %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_50257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_50257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, score_50257, label_50257, labelBin, prevLabelBin, prev_50257, prev2_50257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) %>% 
+  rename(
+    score = score_50257,
+    prev = prev_50257,
+    prev2 = prev2_50257,
+    label = label_50257
+  )
+```
+
+#### Fit separate models using only split or unsplit words
+
+```{r echo = FALSE}
+# Fit two separate linear regression models using only split or only unsplit words
+fitBySplit <- function(dataset) {
+  split <- dataset %>% 
+    filter(prevLabelBin=="split")
+  
+  unsplit <- dataset %>% 
+    filter(prevLabelBin=="unsplit")
+  
+  lm_spec <- linear_reg() %>%
+    set_mode("regression") %>% 
+    set_engine("lm")
+  
+  recipe_unsplit <- recipe(RT ~ prev + freq + len + prev_freq + prev_len + prev2_freq + prev2_len, data = unsplit) %>%
+    step_interact(~ freq:len + prev_freq:prev_len + prev2_freq:prev2_len)
+  recipe_full <- recipe(RT ~ prev + freq + prev_freq + prev2_freq + len + prev_len + prev2_len, data = dataset) %>%
+    step_interact(~ freq:len + prev_freq:prev_len + prev2_freq:prev2_len)
+  
+  workflow_unsplit <- workflow() %>%
+    add_recipe(recipe_unsplit) %>%
+    add_model(lm_spec)
+  workflow_full <- workflow() %>%
+    add_recipe(recipe_full) %>%
+    add_model(lm_spec)
+  
+  # train models
+  model_unsplit <- workflow_unsplit %>% 
+    fit(data = unsplit)
+  model_full <- workflow_full %>% 
+    fit(data = dataset)
+  
+  # run model on only split words
+  res <- model_unsplit %>% 
+    augment(new_data = split) %>% 
+    rename(unsplit_pred = .pred, unsplit_resid = .resid)
+  
+  res <- model_full %>% 
+    augment(new_data = res) %>% 
+    rename(full_pred = .pred, full_resid = .resid) 
+  
+  # run model on only unsplit words
+  res2 <- model_unsplit %>% 
+    augment(new_data = unsplit) %>% 
+    rename(unsplit_pred = .pred, unsplit_resid = .resid)
+  
+  res2 <- model_full %>% 
+    augment(new_data = res2) %>% 
+    rename(full_pred = .pred, full_resid = .resid)
+  
+  # return(list(split=model_split, unsplit=model_unsplit, full=model_full))
+  return(rbind(res, res2))
+}
+```
+
+#### GPT-2
+
+```{r}
+gmodels_4257 <- fitBySplit(GPT_4257)
+gmodels_8257 <- fitBySplit(GPT_8257)
+gmodels_20257 <- fitBySplit(GPT_20257)
+gmodels_50257 <- fitBySplit(GPT_50257)
+
+split_gpt_plot <- rbind(
+  gmodels_4257 %>% mutate(vocab_size="4257"), 
+  gmodels_8257 %>% mutate(vocab_size="8257"), 
+  gmodels_20257 %>% mutate(vocab_size="20257"), 
+  gmodels_50257 %>% mutate(vocab_size="50257") 
+) %>% 
+  pivot_longer(cols = c(full_resid, unsplit_resid), names_to = "model", values_to = ".resid") %>% 
+  mutate(vocab_size = factor(vocab_size, levels = c("4257", "8257", "20257", "50257"))) %>% 
+  mutate(model = factor(model, levels = c("unsplit_resid", "full_resid"), labels = c("Unsplit RT Model", "Full Model"))) %>% 
+  ggplot(aes(y = .resid, x = prevLabelBin, color=model)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=1.5) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.2) +
+  facet_grid(~vocab_size) +
+  geom_hline(yintercept = 0) +
+  scale_color_brewer(palette = "Set2") +
+  labs(
+    y = "Residual RT (ms)",
+    color = "",
+    title = "Vocabulary Size"
+  ) +
+  theme_classic()  +  
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 9),
+    legend.text = element_text(size = 7),
+    legend.position = "bottom",
+    axis.title.x = element_blank(),
+    plot.title = element_text(hjust = 0.5, size = 8), 
+    axis.text = element_text(angle = 45, hjust=1)
+  ) 
+split_gpt_plot
+```
+
+#### LSTM
+
+```{r}
+models_4257 <- fitBySplit(LSTM_4257)
+models_8257 <- fitBySplit(LSTM_8257)
+models_20257 <- fitBySplit(LSTM_20257)
+models_50257 <- fitBySplit(LSTM_50257)
+```
+
+```{r}
+split_lstm_plot <- rbind(
+  models_4257 %>% mutate(vocab_size="4257"), 
+  models_8257 %>% mutate(vocab_size="8257"), 
+  models_20257 %>% mutate(vocab_size="20257"), 
+  models_50257 %>% mutate(vocab_size="50257") 
+) %>% 
+  pivot_longer(cols = c(full_resid, unsplit_resid), names_to = "model", values_to = ".resid") %>% 
+  mutate(vocab_size = factor(vocab_size, levels = c("4257", "8257", "20257", "50257"))) %>% 
+  mutate(model = factor(model, levels = c("unsplit_resid", "full_resid"), labels = c("Unsplit RT Model", "Full Model"))) %>% 
+  ggplot(aes(y = .resid, x = prevLabelBin, color=model)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=1.5) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.2) +
+  facet_grid(~vocab_size) +
+  geom_hline(yintercept = 0) +
+  scale_color_brewer(palette = "Set2") +
+  labs(
+    y = "Residual RT (ms)",
+    color = "",
+    title = "Vocabulary Size"
+  ) +
+  theme_classic()  +  
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 9),
+    legend.text = element_text(size = 7),
+    legend.position = "bottom",
+    axis.title.x = element_blank(),
+    plot.title = element_text(hjust = 0.5, size = 8),
+    axis.text = element_text(angle = 45, hjust=1)
+  ) 
+split_lstm_plot
+```
+
+#### KenLM
+
+```{r}
+kmodels_4257 <- fitBySplit(kenLM_4257)
+kmodels_8257 <- fitBySplit(kenLM_8257)
+kmodels_20257 <- fitBySplit(kenLM_20257)
+kmodels_50257 <- fitBySplit(kenLM_50257)
+```
+
+```{r}
+split_kenlm_plot <- rbind(
+  kmodels_4257 %>% mutate(vocab_size="4257"), 
+  kmodels_8257 %>% mutate(vocab_size="8257"), 
+  kmodels_20257 %>% mutate(vocab_size="20257"), 
+  kmodels_50257 %>% mutate(vocab_size="50257") 
+) %>% 
+  pivot_longer(cols = c(full_resid, unsplit_resid), names_to = "model", values_to = ".resid") %>% 
+  mutate(vocab_size = factor(vocab_size, levels = c("4257", "8257", "20257", "50257"))) %>% 
+  mutate(model = factor(model, levels = c("unsplit_resid", "full_resid"), labels = c("Unsplit RT Model", "Full Model"))) %>% 
+  ggplot(aes(y = .resid, x = prevLabelBin, color=model)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=1.5) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.2) +
+  facet_grid(~vocab_size) +
+  geom_hline(yintercept = 0) +
+  scale_color_brewer(palette = "Set2") +
+  labs(
+    y = "Residual RT (ms)",
+    color = "",
+    title = "Vocabulary Size"
+  ) +
+  theme_classic() +
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 9),
+    legend.text = element_text(size = 7),
+    legend.position = "bottom",
+    axis.title.x = element_blank(),
+    plot.title = element_text(hjust = 0.5, size = 8),
+    axis.text = element_text(angle = 45, hjust=1)
+  ) 
+
+split_kenlm_plot
+```
+
+```{r}
+split_combined_plot <- ggarrange(split_kenlm_plot, split_lstm_plot, split_gpt_plot, labels = c("5-gram", "LSTM", "GPT-2"), ncol=3, common.legend = TRUE, legend="bottom", font.label = list(size = 9))
+
+split_combined_plot
+```
+
+```{r}
+ggsave(split_combined_plot, 
+       filename = "splitModelNSC_gpt.png",
+       height = 3.5, width = 8.5, units = "in")
+ggsave(split_combined_plot, 
+       filename = "splitModelNSC_gpt.pdf",
+       device = "pdf",
+       height = 3.5, width = 8.5, units = "in")
+```
+
+
+### Repeat the analysis but with a model with no surprisals
+
+```{r echo = FALSE}
+# Fit two separate linear regression models using only split or only unsplit words
+nosurpfitBySplit <- function(dataset) {
+  split <- dataset %>% 
+    filter(prevLabelBin=="split")
+  
+  unsplit <- dataset %>% 
+    filter(prevLabelBin=="unsplit")
+  
+  lm_spec <- linear_reg() %>%
+    set_mode("regression") %>% 
+    set_engine("lm")
+  
+  recipe_unsplit <- recipe(RT ~ freq + len + prev_freq + prev_len + prev2_freq + prev2_len, data = unsplit) %>%
+    step_interact(~ freq:len + prev_freq:prev_len + prev2_freq:prev2_len)
+  recipe_full <- recipe(RT ~ freq + prev_freq + prev2_freq + len + prev_len + prev2_len, data = dataset)%>%
+    step_interact(~ freq:len + prev_freq:prev_len + prev2_freq:prev2_len)
+  
+  workflow_unsplit <- workflow() %>%
+    add_recipe(recipe_unsplit) %>%
+    add_model(lm_spec)
+  workflow_full <- workflow() %>%
+    add_recipe(recipe_full) %>%
+    add_model(lm_spec)
+  
+  # train models
+  model_unsplit <- workflow_unsplit %>% 
+    fit(data = unsplit)
+  model_full <- workflow_unsplit %>% 
+    fit(data = unsplit)
+  
+  print(model_unsplit)
+  print(model_full)
+  
+  # run model on only split words
+  res <- model_unsplit %>% 
+    augment(new_data = split) %>% 
+    rename(unsplit_pred = .pred, unsplit_resid = .resid)
+  
+  res <- model_full %>% 
+    augment(new_data = res) %>% 
+    rename(full_pred = .pred, full_resid = .resid) 
+  
+  # run model on only unsplit words
+  res2 <- model_unsplit %>% 
+    augment(new_data = unsplit) %>% 
+    rename(unsplit_pred = .pred, unsplit_resid = .resid)
+  
+  res2 <- model_full %>% 
+    augment(new_data = res2) %>% 
+    rename(full_pred = .pred, full_resid = .resid)
+  
+  # return(list(split=model_split, unsplit=model_unsplit, full=model_full))
+  return(rbind(res, res2))
+}
+```
+
+```{r}
+#Spliting each vocab size into its own dataframe, with labels for whether the previous word of a word is split or unsplit
+
+rand_4257 <- datasetGPT2 %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_4257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_4257 == "vocab", "unsplit", "split")) %>%   
+  select(meanItemRT, word, item, zone, labelBin, prevLabelBin, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) 
+
+rand_8257 <- datasetGPT2 %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_8257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_8257 == "vocab", "unsplit", "split")) %>%   
+  select(meanItemRT, word, item, zone,  labelBin, prevLabelBin, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) 
+
+rand_20257 <- datasetGPT2 %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_20257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_20257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, labelBin, prevLabelBin, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) 
+
+rand_50257 <- datasetGPT2 %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_50257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_50257 == "vocab", "unsplit", "split")) %>% 
+  select(meanItemRT, word, item, zone, labelBin, prevLabelBin, freq, prev_freq, prev2_freq, len, prev_len, prev2_len, WorkerId, RT) 
+
+rand_4 <- nosurpfitBySplit(rand_4257)
+rand_8 <- nosurpfitBySplit(rand_8257)
+rand_20 <- nosurpfitBySplit(rand_20257)
+rand_50 <- nosurpfitBySplit(rand_50257)
+
+rand_4$vocab_size <- "4257"
+rand_8$vocab_size <- "8257"
+rand_20$vocab_size <- "20257"
+rand_50$vocab_size <- "50257"
+rand <- rbind(rand_4, rand_8, rand_20, rand_50)
+
+split_rand_plot <- rand %>% 
+  pivot_longer(cols = c(full_resid, unsplit_resid), names_to = "model", values_to = ".resid") %>% 
+  mutate(model = factor(model, levels = c("unsplit_resid", "full_resid"), labels = c("Unsplit RT Model", "All RT Model"))) %>% 
+  mutate(vocab_size = factor(vocab_size, levels = c("4257", "8257", "20257", "50257"))) %>% 
+  ggplot(aes(y = .resid, x = prevLabelBin, color=model)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=1.5) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.2) +
+  geom_hline(yintercept = 0) +
+  scale_color_brewer(palette = "Set2") +
+  labs(
+    y = "Residual RT (ms)",
+    color = "",
+    title = "Vocabulary Size"
+  ) +
+  theme_classic()  +  
+  facet_grid(~vocab_size) +
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 9),
+    legend.text = element_text(size = 7),
+    legend.position = "bottom",
+    axis.title.x = element_blank(),
+    plot.title = element_text(hjust = 0.5, size = 8)
+  ) 
+
+split_rand_plot
+
+ggsave("../figures/rand.pdf", height = 4, width = 3)
+```

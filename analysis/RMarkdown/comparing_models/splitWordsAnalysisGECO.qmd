@@ -1,0 +1,628 @@
+---
+title: "splitWordsAnalysisGECO"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    embed-resources: true
+---
+
+## Investigate Split Words
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(readr)
+library(ggplot2)
+library(lme4)
+library(dplyr)
+library(tidymodels)
+library(ggpubr)
+```
+
+#### Reading in the data and split into different vocabulary sizes
+
+```{r}
+fullGECO <- read_csv("../../csv/gecoFull.csv")
+```
+
+#### LSTM
+
+```{r}
+#Spliting each vocab size into its own dataframe, with labels for whether the previous word of a word is split or unsplit
+
+LSTM_4257 <- fullGECO %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_4257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_4257 == "vocab", "unsplit", "split")) %>% 
+  select(WORD_ID, WORD, WORD_GAZE_DURATION, WORD_GO_PAST_TIME, WORD_TOTAL_READING_TIME, score_4257, label_4257, labelBin, prevLabelBin, prev_4257, prev2_4257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len) %>% 
+  rename(
+    score = score_4257,
+    prev = prev_4257,
+    prev2 = prev2_4257,
+    label = label_4257
+  )
+
+LSTM_8257 <- fullGECO %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_8257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_8257 == "vocab", "unsplit", "split")) %>% 
+  select(WORD_ID, WORD, WORD_GAZE_DURATION, WORD_GO_PAST_TIME, WORD_TOTAL_READING_TIME, score_8257, label_8257, labelBin, prevLabelBin, prev_8257, prev2_8257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len) %>% 
+  rename(
+    score = score_8257,
+    prev = prev_8257,
+    prev2 = prev2_8257,
+    label = label_8257
+  )
+
+LSTM_20257 <- fullGECO %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_20257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_20257 == "vocab", "unsplit", "split")) %>% 
+  select(WORD_ID, WORD, WORD_GAZE_DURATION, WORD_GO_PAST_TIME, WORD_TOTAL_READING_TIME, score_20257, label_20257, labelBin, prevLabelBin, prev_20257, prev2_20257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len) %>% 
+  rename(
+    score = score_20257,
+    prev = prev_20257,
+    prev2 = prev2_20257,
+    label = label_20257
+  )
+
+LSTM_50257 <- fullGECO %>% 
+  mutate(prevLabelBin = ifelse(prevLabel_50257 == "vocab", "unsplit", "split")) %>% 
+  mutate(labelBin = ifelse(label_50257 == "vocab", "unsplit", "split")) %>% 
+  select(WORD_ID, WORD, WORD_GAZE_DURATION, WORD_GO_PAST_TIME, WORD_TOTAL_READING_TIME, score_50257, label_50257, labelBin, prevLabelBin, prev_50257, prev2_50257, freq, prev_freq, prev2_freq, len, prev_len, prev2_len) %>% 
+  rename(
+    score = score_50257,
+    prev = prev_50257,
+    prev2 = prev2_50257,
+    label = label_50257
+  )
+```
+
+#### Fit model for different Eye Tracking metric
+```{r}
+fitByMetric <- function(dataset) {
+  lm_spec <- linear_reg() %>%
+    set_mode("regression") %>% 
+    set_engine("lm")
+
+  recipe_gaze <- recipe(WORD_GAZE_DURATION ~ score + prev + prev2 + freq + prev_freq + prev2_freq + len + prev_len + prev2_len, data = dataset) %>%
+    step_interact(~ freq:len + prev_freq:prev_len + prev2_freq:prev2_len)
+  recipe_go_past <- recipe(WORD_GO_PAST_TIME ~ score + prev +prev2 + freq + prev_freq + prev2_freq + len + prev_len + prev2_len, data = dataset) %>%
+    step_interact(~ freq:len + prev_freq:prev_len + prev2_freq:prev2_len)
+  recipe_total <- recipe(WORD_TOTAL_READING_TIME ~ score + prev +prev2 + freq + prev_freq + prev2_freq + len + prev_len + prev2_len, data = dataset) %>%
+    step_interact(~ freq:len + prev_freq:prev_len + prev2_freq:prev2_len)
+  
+  workflow_gaze <- workflow() %>%
+    add_recipe(recipe_gaze) %>%
+    add_model(lm_spec)
+  workflow_go_past <- workflow() %>%
+    add_recipe(recipe_go_past) %>%
+    add_model(lm_spec)
+  workflow_total <- workflow() %>%
+    add_recipe(recipe_total) %>%
+    add_model(lm_spec)
+  
+  # train models
+  model_gaze <- workflow_gaze %>% 
+    fit(data = dataset)
+  model_go_past <- workflow_go_past %>% 
+    fit(data = dataset)
+  model_total <- workflow_total %>% 
+    fit(data = dataset)
+  
+  res <- model_gaze %>% 
+    augment(new_data = dataset) %>% 
+    rename(gaze_pred = .pred, gaze_resid = .resid)
+  
+  res <- model_go_past %>% 
+    augment(new_data = res) %>% 
+    rename(go_past_pred = .pred, go_past_resid = .resid)
+  
+  res <- model_total %>% 
+    augment(new_data = res) %>% 
+    rename(total_pred = .pred, total_resid = .resid)
+  
+  
+  return(list(dataset=res, gaze=model_gaze, go_past=model_go_past, total=model_total))
+}
+```
+
+```{r}
+models_4257 <- fitByMetric(LSTM_4257)
+models_8257 <- fitByMetric(LSTM_8257)
+models_20257 <- fitByMetric(LSTM_20257)
+models_50257 <- fitByMetric(LSTM_50257)
+```
+
+```{r}
+rbind(
+  models_4257$gaze %>% 
+    tidy() %>% 
+    select(term, estimate) %>% 
+    mutate(vocab_size = 4257) %>% 
+    filter(term %in% c("score", "prev","prev2")),
+  models_8257$gaze %>% 
+    tidy() %>% 
+    select(term, estimate) %>% 
+    mutate(vocab_size = 8257) %>% 
+    filter(term %in% c("score", "prev","prev2")),
+  models_20257$gaze %>% 
+    tidy() %>% 
+    select(term, estimate) %>% 
+    mutate(vocab_size = 20257) %>% 
+    filter(term %in% c("score", "prev","prev2")),
+  models_50257$gaze %>% 
+    tidy() %>% 
+    select(term, estimate) %>% 
+    mutate(vocab_size = 50257) %>% 
+    filter(term %in% c("score", "prev","prev2"))
+) %>% 
+   mutate(
+    vocab_size=factor(vocab_size, levels=c("4257","8257", "20257", "50257")),
+    term = factor(term, levels=c("prev2", "prev", "score"), labels = c("Second Previous Surprisal", "Previous Surprisal", "Surprisal")) 
+  ) %>% 
+  ggplot(aes(y = estimate, x = term)) +
+  geom_bar(stat = "identity") +
+  facet_wrap(~vocab_size) +
+    labs(
+    y = "Fitted Slope"
+  ) +
+  theme_classic() +
+  theme(
+    legend.title = element_text(size = 7),
+    legend.text = element_text(size = 7),
+    plot.title = element_text(hjust = 0.5, size = 12),
+    axis.text.x = element_text(size = 5.5),
+    axis.title.x = element_blank()
+  ) 
+```
+
+```{r}
+rbind(
+  models_4257$go_past %>% 
+    tidy() %>% 
+    select(term, estimate) %>% 
+    mutate(vocab_size = 4257) %>% 
+    filter(term %in% c("score", "prev","prev2")),
+  models_8257$go_past %>% 
+    tidy() %>% 
+    select(term, estimate) %>% 
+    mutate(vocab_size = 8257) %>% 
+    filter(term %in% c("score", "prev","prev2")),
+  models_20257$go_past %>% 
+    tidy() %>% 
+    select(term, estimate) %>% 
+    mutate(vocab_size = 20257) %>% 
+    filter(term %in% c("score", "prev","prev2")),
+  models_50257$go_past %>% 
+    tidy() %>% 
+    select(term, estimate) %>% 
+    mutate(vocab_size = 50257) %>% 
+    filter(term %in% c("score", "prev","prev2"))
+) %>% 
+   mutate(
+    vocab_size=factor(vocab_size, levels=c("4257","8257", "20257", "50257")),
+    term = factor(term, levels=c("prev2", "prev", "score"), labels = c("Second Previous Surprisal", "Previous Surprisal", "Surprisal")) 
+  ) %>% 
+  ggplot(aes(y = estimate, x = term)) +
+  geom_bar(stat = "identity") +
+  facet_wrap(~vocab_size) +
+    labs(
+    y = "Fitted Slope"
+  ) +
+  theme_classic() +
+  theme(
+    legend.title = element_text(size = 7),
+    legend.text = element_text(size = 7),
+    plot.title = element_text(hjust = 0.5, size = 12),
+    axis.text.x = element_text(size = 5.5),
+    axis.title.x = element_blank()
+  ) 
+```
+
+```{r}
+rbind(
+  models_4257$total %>% 
+    tidy() %>% 
+    select(term, estimate) %>% 
+    mutate(vocab_size = 4257) %>% 
+    filter(term %in% c("score", "prev","prev2")),
+  models_8257$total %>% 
+    tidy() %>% 
+    select(term, estimate) %>% 
+    mutate(vocab_size = 8257) %>% 
+    filter(term %in% c("score", "prev","prev2")),
+  models_20257$total %>% 
+    tidy() %>% 
+    select(term, estimate) %>% 
+    mutate(vocab_size = 20257) %>% 
+    filter(term %in% c("score", "prev","prev2")),
+  models_50257$total %>% 
+    tidy() %>% 
+    select(term, estimate) %>% 
+    mutate(vocab_size = 50257) %>% 
+    filter(term %in% c("score", "prev","prev2"))
+) %>% 
+   mutate(
+    vocab_size=factor(vocab_size, levels=c("4257","8257", "20257", "50257")),
+    term = factor(term, levels=c("prev2", "prev", "score"), labels = c("Second Previous Surprisal", "Previous Surprisal", "Surprisal")) 
+  ) %>% 
+  ggplot(aes(y = estimate, x = term)) +
+  geom_bar(stat = "identity") +
+  facet_wrap(~vocab_size) +
+    labs(
+    y = "Fitted Slope"
+  ) +
+  theme_classic() +
+  theme(
+    legend.title = element_text(size = 7),
+    legend.text = element_text(size = 7),
+    plot.title = element_text(hjust = 0.5, size = 12),
+    axis.text.x = element_text(size = 5.5),
+    axis.title.x = element_blank()
+  ) 
+```
+
+```{r}
+models_4257$dataset %>% 
+  ggplot(aes(x=gaze_pred, y=gaze_resid)) +
+  geom_point(alpha=0.5) +
+  geom_hline(yintercept = 0) +
+  theme_classic()
+
+models_4257$dataset %>% 
+  ggplot(aes(x=go_past_pred, y=go_past_resid)) +
+  geom_point(alpha=0.5) +
+  geom_hline(yintercept = 0) +
+  theme_classic()
+
+models_4257$dataset %>% 
+  ggplot(aes(x=total_pred, y=total_resid)) +
+  geom_point(alpha=0.5) +
+  geom_hline(yintercept = 0) +
+  theme_classic()
+```
+
+```{r}
+models_8257$dataset %>% 
+  ggplot(aes(x=gaze_pred, y=gaze_resid)) +
+  geom_point(alpha=0.5) +
+  geom_hline(yintercept = 0) +
+  theme_classic()
+
+models_8257$dataset %>% 
+  ggplot(aes(x=go_past_pred, y=go_past_resid)) +
+  geom_point(alpha=0.5) +
+  geom_hline(yintercept = 0) +
+  theme_classic()
+
+models_8257$dataset %>% 
+  ggplot(aes(x=total_pred, y=total_resid)) +
+  geom_point(alpha=0.5) +
+  geom_hline(yintercept = 0) +
+  theme_classic()
+```
+
+```{r}
+rbind(
+  models_4257$dataset %>% mutate(vocab_size="4257"), 
+  models_8257$dataset %>% mutate(vocab_size="8257"), 
+  models_20257$dataset %>% mutate(vocab_size="20257"), 
+  models_50257$dataset %>% mutate(vocab_size="50257") 
+) %>% 
+  pivot_longer(cols = c(gaze_resid, go_past_resid, total_resid), names_to = "model", values_to = ".resid") %>% 
+  mutate(vocab_size = factor(vocab_size, levels = c("4257", "8257", "20257", "50257"))) %>% 
+  ggplot(aes(y = .resid, x = model, color=vocab_size)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=3) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.2) +
+  geom_hline(yintercept = 0) +
+  scale_color_brewer(palette = "Set2") +
+  theme_classic() 
+```
+
+#### Fit separate models using only split or unsplit words
+
+##### Go-Past
+
+```{r echo = FALSE}
+# Fit two separate linear regression models using only split or only unsplit words
+fitBySplitGoPast <- function(dataset) {
+  split <- dataset %>% 
+    filter(prevLabelBin=="split")
+  
+  unsplit <- dataset %>% 
+    filter(prevLabelBin=="unsplit")
+  
+  lm_spec <- linear_reg() %>%
+    set_mode("regression") %>% 
+    set_engine("lm")
+  
+  recipe_unsplit <- recipe(WORD_GO_PAST_TIME ~ prev + freq + prev_freq + prev2_freq + len + prev_len + prev2_len, data = unsplit)%>%
+    step_interact(~ freq:len + prev_freq:prev_len + prev2_freq:prev2_len)
+  recipe_full <- recipe(WORD_GO_PAST_TIME ~ prev + freq + prev_freq + prev2_freq + len + prev_len + prev2_len, data = dataset)%>%
+    step_interact(~ freq:len + prev_freq:prev_len + prev2_freq:prev2_len)
+  
+  workflow_unsplit <- workflow() %>%
+    add_recipe(recipe_unsplit) %>%
+    add_model(lm_spec)
+  workflow_full <- workflow() %>%
+    add_recipe(recipe_full) %>%
+    add_model(lm_spec)
+  
+  # train models
+  model_unsplit <- workflow_unsplit %>% 
+    fit(data = unsplit)
+    print(model_unsplit)
+  model_full <- workflow_full %>% 
+    fit(data = dataset)
+  
+  # run model on only split words
+  res <- model_unsplit %>% 
+    augment(new_data = split) %>% 
+    rename(unsplit_pred = .pred, unsplit_resid = .resid)
+  
+  res <- model_full %>% 
+    augment(new_data = res) %>% 
+    rename(full_pred = .pred, full_resid = .resid) 
+  
+  # run model on only unsplit words
+  res2 <- model_unsplit %>% 
+    augment(new_data = unsplit) %>% 
+    rename(unsplit_pred = .pred, unsplit_resid = .resid)
+  
+  res2 <- model_full %>% 
+    augment(new_data = res2) %>% 
+    rename(full_pred = .pred, full_resid = .resid)
+  
+  return(rbind(res, res2))
+}
+```
+
+```{r}
+models_4257_GP <- fitBySplitGoPast(LSTM_4257)
+models_8257_GP <- fitBySplitGoPast(LSTM_8257)
+models_20257_GP <- fitBySplitGoPast(LSTM_20257)
+models_50257_GP <- fitBySplitGoPast(LSTM_50257)
+```
+
+```{r}
+split_lstm_plot_gp <- rbind(
+  models_4257_GP %>% mutate(vocab_size="4257"), 
+  models_8257_GP %>% mutate(vocab_size="8257"), 
+  models_20257_GP %>% mutate(vocab_size="20257"), 
+  models_50257_GP %>% mutate(vocab_size="50257") 
+) %>% 
+  pivot_longer(cols = c(full_resid, unsplit_resid), names_to = "model", values_to = ".resid") %>% 
+  mutate(vocab_size = factor(vocab_size, levels = c("4257", "8257", "20257", "50257"))) %>% 
+  mutate(model = factor(model, levels = c("unsplit_resid", "full_resid"), labels = c("Unsplit Model", "Full Model"))) %>% 
+  ggplot(aes(y = .resid, x = prevLabelBin, color=model)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=1.5) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.2) +
+  facet_grid(~vocab_size) +
+  geom_hline(yintercept = 0) +
+  scale_color_brewer(palette = "Set2") +
+  labs(
+    y = "Residual (ms)",
+    color = "Fitted Model",
+    title = "Vocabulary Size"
+  ) +
+  theme_classic() +
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 9),
+    legend.text = element_text(size = 7),
+    legend.position = "bottom",
+    axis.title.x = element_blank(),
+    axis.title.y = element_blank(),
+    plot.title = element_text(hjust = 0.5, size = 8),
+    axis.text = element_text(angle = 45, hjust=1)
+  ) 
+split_lstm_plot_gp
+```
+
+
+##### Gaze
+
+```{r echo = FALSE}
+# Fit two separate linear regression models using only split or only unsplit words
+fitBySplitGaze <- function(dataset) {
+  split <- dataset %>% 
+    filter(labelBin=="split")
+  
+  unsplit <- dataset %>% 
+    filter(labelBin=="unsplit")
+  
+  lm_spec <- linear_reg() %>%
+    set_mode("regression") %>% 
+    set_engine("lm")
+  
+  recipe_unsplit <- recipe(WORD_GAZE_DURATION ~ score + freq + prev_freq + prev2_freq + len + prev_len + prev2_len, data = unsplit)%>%
+    step_interact(~ freq:len + prev_freq:prev_len + prev2_freq:prev2_len)
+  recipe_full <- recipe(WORD_GAZE_DURATION ~ score + freq + prev_freq + prev2_freq + len + prev_len + prev2_len, data = dataset)%>%
+    step_interact(~ freq:len + prev_freq:prev_len + prev2_freq:prev2_len)
+  
+  workflow_unsplit <- workflow() %>%
+    add_recipe(recipe_unsplit) %>%
+    add_model(lm_spec)
+  workflow_full <- workflow() %>%
+    add_recipe(recipe_full) %>%
+    add_model(lm_spec)
+  
+  # train models
+  model_unsplit <- workflow_unsplit %>% 
+    fit(data = unsplit)
+  model_full <- workflow_full %>% 
+    fit(data = dataset)
+  
+  # run model on only split words
+  res <- model_unsplit %>% 
+    augment(new_data = split) %>% 
+    rename(unsplit_pred = .pred, unsplit_resid = .resid)
+  
+  res <- model_full %>% 
+    augment(new_data = res) %>% 
+    rename(full_pred = .pred, full_resid = .resid) 
+  
+  # run model on only unsplit words
+  res2 <- model_unsplit %>% 
+    augment(new_data = unsplit) %>% 
+    rename(unsplit_pred = .pred, unsplit_resid = .resid)
+  
+  res2 <- model_full %>% 
+    augment(new_data = res2) %>% 
+    rename(full_pred = .pred, full_resid = .resid)
+  
+  return(rbind(res, res2))
+}
+```
+
+```{r}
+models_4257_gaze <- fitBySplitGaze(LSTM_4257)
+models_8257_gaze <- fitBySplitGaze(LSTM_8257)
+models_20257_gaze <- fitBySplitGaze(LSTM_20257)
+models_50257_gaze <- fitBySplitGaze(LSTM_50257)
+```
+
+```{r}
+split_lstm_plot_gaze  <- rbind(
+  models_4257_gaze  %>% mutate(vocab_size="4257"), 
+  models_8257_gaze  %>% mutate(vocab_size="8257"), 
+  models_20257_gaze  %>% mutate(vocab_size="20257"), 
+  models_50257_gaze  %>% mutate(vocab_size="50257") 
+) %>% 
+  pivot_longer(cols = c(full_resid, unsplit_resid), names_to = "model", values_to = ".resid") %>% 
+  mutate(vocab_size = factor(vocab_size, levels = c("4257", "8257", "20257", "50257"))) %>% 
+  mutate(model = factor(model, levels = c("unsplit_resid", "full_resid"), labels = c("Unsplit Model", "Full Model"))) %>% 
+  ggplot(aes(y = .resid, x = labelBin, color=model)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=1.5) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.2) +
+  facet_grid(~vocab_size) +
+  geom_hline(yintercept = 0) +
+  scale_color_brewer(palette = "Set2") +
+  labs(
+    y = "Residual (ms)",
+    color = "Fitted Model",
+    title = ""
+  ) +
+  theme_classic() +
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 9),
+    legend.text = element_text(size = 7),
+    legend.position = "bottom",
+    axis.title.x = element_blank(),
+    plot.title = element_text(hjust = 0.5, size = 8),
+    axis.text = element_text(angle = 45, hjust=1)
+  ) 
+split_lstm_plot_gaze
+```
+
+##### Total Reading Time
+
+```{r echo = FALSE}
+# Fit two separate linear regression models using only split or only unsplit words
+fitBySplitTotal <- function(dataset) {
+  split <- dataset %>% 
+    filter(labelBin=="split")
+  
+  unsplit <- dataset %>% 
+    filter(labelBin=="unsplit")
+  
+  lm_spec <- linear_reg() %>%
+    set_mode("regression") %>% 
+    set_engine("lm")
+  
+  recipe_unsplit <- recipe(WORD_TOTAL_READING_TIME ~ score + freq + prev_freq + prev2_freq + len + prev_len + prev2_len, data = unsplit) %>%
+    step_interact(~ freq:len + prev_freq:prev_len + prev2_freq:prev2_len)
+  recipe_full <- recipe(WORD_TOTAL_READING_TIME ~ score + freq + prev_freq + prev2_freq + len + prev_len + prev2_len, data = dataset)%>%
+    step_interact(~ freq:len + prev_freq:prev_len + prev2_freq:prev2_len)
+  
+  workflow_unsplit <- workflow() %>%
+    add_recipe(recipe_unsplit) %>%
+    add_model(lm_spec)
+  workflow_full <- workflow() %>%
+    add_recipe(recipe_full) %>%
+    add_model(lm_spec)
+  
+  # train models
+  model_unsplit <- workflow_unsplit %>% 
+    fit(data = unsplit)
+  model_full <- workflow_full %>% 
+    fit(data = dataset)
+  
+  # run model on only split words
+  res <- model_unsplit %>% 
+    augment(new_data = split) %>% 
+    rename(unsplit_pred = .pred, unsplit_resid = .resid)
+  
+  res <- model_full %>% 
+    augment(new_data = res) %>% 
+    rename(full_pred = .pred, full_resid = .resid) 
+  
+  # run model on only unsplit words
+  res2 <- model_unsplit %>% 
+    augment(new_data = unsplit) %>% 
+    rename(unsplit_pred = .pred, unsplit_resid = .resid)
+  
+  res2 <- model_full %>% 
+    augment(new_data = res2) %>% 
+    rename(full_pred = .pred, full_resid = .resid)
+  
+  # return(list(split=model_split, unsplit=model_unsplit, full=model_full))
+  return(rbind(res, res2))
+}
+```
+
+```{r}
+models_4257_total <- fitBySplitTotal(LSTM_4257)
+models_8257_total <- fitBySplitTotal(LSTM_8257)
+models_20257_total <- fitBySplitTotal(LSTM_20257)
+models_50257_total <- fitBySplitTotal(LSTM_50257)
+```
+
+```{r}
+split_lstm_plot_total <- rbind(
+  models_4257_total %>% mutate(vocab_size="4257"), 
+  models_8257_total %>% mutate(vocab_size="8257"), 
+  models_20257_total %>% mutate(vocab_size="20257"), 
+  models_50257_total %>% mutate(vocab_size="50257") 
+) %>% 
+  pivot_longer(cols = c(full_resid, unsplit_resid), names_to = "model", values_to = ".resid") %>% 
+  mutate(vocab_size = factor(vocab_size, levels = c("4257", "8257", "20257", "50257"))) %>% 
+  mutate(model = factor(model, levels = c("unsplit_resid", "full_resid"), labels = c("Unsplit Model", "Full Model"))) %>% 
+  ggplot(aes(y = .resid, x = labelBin, color=model)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=1.5) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.2) +
+  facet_grid(~vocab_size) +
+  geom_hline(yintercept = 0) +
+  scale_color_brewer(palette = "Set2") +
+  labs(
+    y = "Residual (ms)",
+    color = "Fitted Model",
+    title = ""
+  ) +
+  theme_classic() +
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 9),
+    legend.text = element_text(size = 7),
+    legend.position = "bottom",
+    axis.title.x = element_blank(),
+    axis.title.y = element_blank(),
+    plot.title = element_text(hjust = 0.5, size = 8),
+    axis.text = element_text(angle = 45, hjust=1)
+  ) 
+split_lstm_plot_total
+```
+
+```{r}
+split_combined_plot <- ggarrange(split_lstm_plot_gaze, split_lstm_plot_gp, split_lstm_plot_total, labels = c("Gaze Duration", "Go Past Time", "Total Reading Time"), ncol=3, common.legend = TRUE, legend="bottom", font.label = list(size = 6))
+
+split_combined_plot 
+```
+
+```{r}
+ggsave(split_combined_plot, 
+       filename = "../figures/splitModelGECO.pdf",
+       device = "pdf",
+       height = 11, width = 20, units = "cm")
+```
+

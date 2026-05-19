@@ -1,0 +1,275 @@
+---
+title: "goldStandard"
+author: "Kien Nguyen"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    embed-resources: true
+---
+
+
+## Comparing Vocab Size to 50257 Baseline
+This corresponds to analyses in Experiment 2 of the manuscript.
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(readr)
+library(ggplot2)
+library(lme4)
+library(dplyr)
+library(tidymodels)
+```
+
+## Compute Delta Surprisals
+
+```{r echo=FALSE}
+pivotToVocab <- function(res) {
+  res <- res %>%
+    mutate(id = paste(item, zone, sep = ".")) %>% 
+    select(-meanItemRT, -item, -zone) %>% 
+    pivot_longer(cols=c(score_4257, score_8257, score_20257, score_50257), names_to="vocab_size", values_to="score") %>%
+    mutate(vocab_size=substring(vocab_size, 7,)) %>%
+    mutate(label=case_when(
+      vocab_size == "4257" ~ label_4257,
+      vocab_size == "8257" ~ label_8257,
+      vocab_size == "20257" ~ label_20257,
+      vocab_size == "50257" ~ label_50257
+    )) %>% 
+    pivot_longer(cols=c(prev_4257, prev_8257, prev_20257, prev_50257), names_to="prev_size", values_to="prev_score") %>%
+    mutate(prev_size=substring(prev_size, 6,)) %>%
+    filter(vocab_size == prev_size) %>%
+    pivot_longer(cols=c(prev2_4257, prev2_8257, prev2_20257, prev2_50257), names_to="prev2_size", values_to="prev2_score") %>%
+    mutate(prev2_size=substring(prev2_size, 7,)) %>%
+    filter(vocab_size == prev2_size) %>% 
+    select(WorkerId, id, word, vocab_size, score, prev_score, prev2_score, label, freq, prev_freq, prev2_freq, len, prev_len, prev2_len) %>%
+    mutate(labelBin = ifelse(label=="vocab", "nonsplit", "split"))
+
+  return (res)
+}
+```
+
+```{r}
+datasetLSTM <- read_csv("../../csv/nscWithLSTM.csv")[-c(1)] 
+datasetKenLM <- read_csv("../../csv/nscWithKENLM.csv")[-c(1)]
+datasetGPT2 <- read_csv("../../csv/nscWithGPT2.csv")[-c(1)] 
+```
+
+```{r}
+nscGDelta <- datasetGPT2 %>% 
+  mutate(
+    score_4257 = score_50257 - score_4257,
+    score_8257 = score_50257 - score_8257,
+    score_20257 = score_50257 - score_20257
+  ) %>% 
+  pivotToVocab() %>% 
+  select(WorkerId, id, word, vocab_size, score, label, labelBin) %>% 
+  rename("deltaScore" = score) %>% 
+  select(-WorkerId) %>% 
+  distinct() %>% 
+  group_by(id) %>% 
+  mutate(standardLabelBin = labelBin[vocab_size == "50257"][1]) %>% 
+  mutate(standardLabel = label[vocab_size == "50257"][1]) %>% 
+  ungroup() %>% 
+  filter(vocab_size != "50257") %>% 
+  mutate(changeBin = paste(labelBin, standardLabelBin, sep = ",")) %>% 
+  mutate(change = paste(label, standardLabel, sep = ",")) %>% 
+  mutate(vocab_size=factor(vocab_size, levels=c("4257","8257", "20257")), label = factor(label, levels=c("vocab", "morph", "alien", "n.a"))) %>% 
+  mutate(changeBin = case_when(
+    change == "morph,vocab" ~ change,
+    change == "alien,vocab" ~ change,
+    change == "n.a,vocab" ~ change,
+    .default = changeBin
+  ))
+```
+
+
+```{r}
+nscLDelta <- datasetLSTM %>% 
+  mutate(
+    score_4257 = score_50257 - score_4257,
+    score_8257 = score_50257 - score_8257,
+    score_20257 = score_50257 - score_20257
+  ) %>% 
+  pivotToVocab() %>% 
+  select(WorkerId, id, word, vocab_size, score, label, labelBin) %>% 
+  rename("deltaScore" = score) %>% 
+  select(-WorkerId) %>% 
+  distinct() %>% 
+  group_by(id) %>% 
+  mutate(standardLabelBin = labelBin[vocab_size == "50257"][1]) %>% 
+  mutate(standardLabel = label[vocab_size == "50257"][1]) %>% 
+  ungroup() %>% 
+  filter(vocab_size != "50257") %>% 
+  mutate(changeBin = paste(labelBin, standardLabelBin, sep = ",")) %>% 
+  mutate(change = paste(label, standardLabel, sep = ",")) %>% 
+  mutate(vocab_size=factor(vocab_size, levels=c("4257","8257", "20257")), label = factor(label, levels=c("vocab", "morph", "alien", "n.a"))) %>% 
+  mutate(changeBin = case_when(
+    change == "morph,vocab" ~ change,
+    change == "alien,vocab" ~ change,
+    change == "n.a,vocab" ~ change,
+    .default = changeBin
+  ))
+```
+
+
+```{r}
+nscKDelta <- datasetKenLM %>% 
+  mutate(
+    score_4257 = score_50257 - score_4257,
+    score_8257 = score_50257 - score_8257,
+    score_20257 = score_50257 - score_20257
+  ) %>% 
+  pivotToVocab() %>% 
+  select(WorkerId, id, word, vocab_size, score, label, labelBin) %>% 
+  rename("deltaScore" = score) %>% 
+  select(-WorkerId) %>% 
+  distinct() %>% 
+  group_by(id) %>% 
+  mutate(standardLabelBin = labelBin[vocab_size == "50257"][1]) %>% 
+  mutate(standardLabel = label[vocab_size == "50257"][1]) %>% 
+  ungroup() %>% 
+  filter(vocab_size != "50257") %>% 
+  mutate(changeBin = paste(labelBin, standardLabelBin, sep = ",")) %>% 
+  mutate(change = paste(label, standardLabel, sep = ",")) %>% 
+  mutate(vocab_size=factor(vocab_size, levels=c("4257","8257", "20257")), label = factor(label, levels=c("vocab", "morph", "alien", "n.a"))) %>% 
+  mutate(changeBin = case_when(
+    change == "morph,vocab" ~ change,
+    change == "alien,vocab" ~ change,
+    change == "n.a,vocab" ~ change,
+    .default = changeBin
+  ))
+```
+
+
+```{r}
+delta_gpt2_plot_data <- nscGDelta %>% 
+  mutate(changeBin = factor(changeBin, levels = c("split,split", "morph,vocab", "alien,vocab", "n.a,vocab", "nonsplit,nonsplit"), labels = c("Stay Split", "MorphToVocab", "AlienToVocab", "NaToVocab", "Stay Unsplit"))) %>%
+  ggplot(aes(x = vocab_size, y = deltaScore, color=changeBin)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=0.7) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.3) +
+  scale_color_brewer(palette = "Set2") +
+  labs(
+    y = "Delta Surprisal ",
+    color = "Label Change"
+  ) +
+  geom_hline(yintercept=0) +
+  guides(color = guide_legend(nrow = 2, byrow = TRUE)) +
+  theme_classic() +
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 5),
+    legend.text = element_text(size = 5),
+    legend.position = "bottom",
+    legend.margin=margin(),
+    legend.key.spacing = unit(2, "pt"),
+    legend.key.height = unit(0.3, "cm"),
+    axis.title.x = element_blank()
+  ) 
+
+delta_gpt2_plot_data
+```
+```{r}
+delta_lstm_plot_data <- nscLDelta %>% 
+  mutate(changeBin = factor(changeBin, levels = c("split,split", "morph,vocab", "alien,vocab", "n.a,vocab", "nonsplit,nonsplit"), labels = c("Stay Split", "MorphToVocab", "AlienToVocab", "NaToVocab", "Stay Unsplit"))) %>%
+  ggplot(aes(x = vocab_size, y = deltaScore, color=changeBin)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=0.7) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.3) +
+  scale_color_brewer(palette = "Set2") +
+  labs(
+    y = "Delta Surprisal ",
+    color = "Label Change"
+  ) +
+  geom_hline(yintercept=0) +
+  guides(color = guide_legend(nrow = 2, byrow = TRUE)) +
+  theme_classic() +
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 5),
+    legend.text = element_text(size = 5),
+    legend.position = "bottom",
+    legend.margin=margin(),
+    legend.key.spacing = unit(2, "pt"),
+    legend.key.height = unit(0.3, "cm"),
+    axis.title.x = element_blank()
+  ) 
+
+delta_lstm_plot_data
+```
+```{r}
+delta_kenlm_plot <- nscKDelta %>% 
+  mutate(changeBin = factor(changeBin, levels = c("split,split", "morph,vocab", "alien,vocab", "n.a,vocab", "nonsplit,nonsplit"), labels = c("Stay Split", "MorphToVocab", "AlienToVocab", "NaToVocab", "Stay Unsplit"))) %>%
+  drop_na() %>% 
+  ggplot(aes(x = vocab_size, y = deltaScore, color=changeBin)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=0.7) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.3) +
+  scale_color_brewer(palette = "Set2") +
+  labs(
+    y = "Delta Surprisal ",
+    color = "Label Change"
+  ) +
+  geom_hline(yintercept=0) +
+  guides(color = guide_legend(nrow = 2, byrow = TRUE)) +
+  theme_classic() +
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 5),
+    legend.text = element_text(size = 5),
+    legend.position = "bottom",
+    legend.margin=margin(),
+    legend.key.spacing = unit(2, "pt"),
+    legend.key.height = unit(0.3, "cm"),
+    axis.title.x = element_blank()
+  ) +
+  coord_cartesian(ylim=c(-2.6, 0.25))
+
+delta_kenlm_plot
+```
+
+```{r}
+nscLDelta$model <- "LSTM"
+nscKDelta$model <- "5-gram"
+nscGDelta$model <- "GPT-2"
+
+delta <- rbind(nscLDelta, nscKDelta, nscGDelta)
+
+delta_both_plot <- delta %>% 
+  mutate(changeBin = factor(changeBin, levels = c("split,split", "morph,vocab", "alien,vocab", "n.a,vocab", "nonsplit,nonsplit"), labels = c("Stay Split", "MorphToVocab", "AlienToVocab", "NAToVocab", "Stay Unsplit"))) %>%
+  drop_na() %>% 
+  filter(changeBin != "NAToVocab") %>%
+  ggplot(aes(x = vocab_size, y = deltaScore, color=changeBin)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=0.7) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.3) +
+  scale_color_brewer(palette = "Set2") +
+  labs(
+    y = "\u0394Surprisal",
+    color = ""
+    
+  ) +
+  geom_hline(yintercept=0) +
+  guides(color = guide_legend(nrow = 2, byrow = TRUE)) +
+  facet_grid(~model) +
+  theme_classic() +
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 8),
+    legend.text = element_text(size = 8),
+    legend.position = "bottom",
+    legend.margin=margin(),
+    legend.key.spacing = unit(2, "pt"),
+    legend.key.height = unit(0.3, "cm"),
+    axis.title.x = element_blank()
+  ) 
+
+delta_both_plot
+
+ggsave("../figures/delta_both_plot.pdf", 
+       device = cairo_pdf,
+       height = 10, width = 15, units = "cm")
+
+ggsave("../figures/delta_both_plot.png", 
+       height = 10, width = 15, units = "cm")
+```
+
+

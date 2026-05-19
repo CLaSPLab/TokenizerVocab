@@ -1,0 +1,191 @@
+---
+title: "goldStandardGECO"
+author: "Kien Nguyen"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    embed-resources: true
+---
+
+
+## Comparing Vocab Size to 50257 Baseline
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(readr)
+library(ggplot2)
+library(lme4)
+library(dplyr)
+library(tidymodels)
+```
+
+```{r}
+pivotToVocab <- function(data) {
+  res <- data %>% 
+    pivot_longer(cols=c(score_4257, score_8257, score_20257, score_50257), names_to="vocab_size", values_to="score") %>%
+    mutate(vocab_size=substring(vocab_size, 7,)) %>%
+    mutate(label=case_when(
+      vocab_size == "4257" ~ label_4257,
+      vocab_size == "8257" ~ label_8257,
+      vocab_size == "20257" ~ label_20257,
+      vocab_size == "50257" ~ label_50257
+    )) %>% 
+    pivot_longer(cols=c(prev_4257, prev_8257, prev_20257, prev_50257), names_to="prev_size", values_to="prev_score") %>%
+    mutate(prev_size=substring(prev_size, 6,)) %>%
+    filter(vocab_size == prev_size) %>%
+    pivot_longer(cols=c(prev2_4257, prev2_8257, prev2_20257, prev2_50257), names_to="prev2_size", values_to="prev2_score") %>%
+    mutate(prev2_size=substring(prev2_size, 7,)) %>%
+    filter(vocab_size == prev2_size) %>% 
+    select(WORD_ID, vocab_size, score, prev_score, prev2_score, label, len, prev_len, prev2_len, freq, prev_freq, prev2_freq,) %>%
+    mutate(labelBin = ifelse(label=="vocab", "nonsplit", "split"))
+}
+```
+
+```{r}
+gecoSimple <- read_csv("../csv/gecoSimple.csv") 
+  
+gecoDelta <- gecoSimple %>% 
+  mutate(
+    score_4257 = score_50257 - score_4257,
+    score_8257 = score_50257 - score_8257,
+    score_20257 = score_50257 - score_20257
+  ) %>% 
+  pivotToVocab() %>% 
+  rename("deltaScore" = score) %>% 
+  group_by(WORD_ID) %>% 
+  mutate(standardLabelBin = labelBin[vocab_size == "50257"][1]) %>% 
+  mutate(standardLabel = label[vocab_size == "50257"][1]) %>% 
+  ungroup() %>% 
+  filter(vocab_size != "50257") %>% 
+  mutate(changeBin = paste(labelBin, standardLabelBin, sep = ",")) %>% 
+  mutate(change = paste(label, standardLabel, sep = ",")) %>% 
+  mutate(vocab_size=factor(vocab_size, levels=c("4257","8257", "20257")), label = factor(label, levels=c("vocab", "morph", "alien", "n.a"))) %>% 
+  mutate(changeBin = case_when(
+    change == "morph,vocab" ~ change,
+    change == "alien,vocab" ~ change,
+    change == "n.a,vocab" ~ change,
+    .default = changeBin
+  )) %>% 
+  select(WORD_ID, vocab_size, deltaScore, label, labelBin, changeBin, change)
+```
+
+```{r}
+gecoSimple %>% 
+  pivotToVocab() %>% 
+  mutate(vocab_size=factor(vocab_size, levels=c("4257","8257", "20257", "50257"))) %>%
+  mutate(label=factor(label, levels=c("vocab","morph", "alien", "n.a"))) %>% 
+  ggplot(aes(y=score, x=vocab_size, fill=label)) +
+  geom_violin() +
+  scale_fill_brewer(palette = "Set2") +
+  labs(
+    title = "Surprisal Score across Labels and Vocab Sizes",
+    x = "Vocab Size",
+    y = "Surprisal",
+    color = "Label"
+  ) +
+  theme_classic() +
+  theme(
+    legend.title = element_text(size = 7),
+    legend.text = element_text(size = 7),
+    plot.title = element_text(hjust = 0.5, size = 13),
+  ) +
+  coord_cartesian(ylim=c(0, 30))
+```
+
+
+```{r}
+gecoDelta %>% 
+  ggplot(aes(y=deltaScore, x=vocab_size, fill=label)) +
+  geom_boxplot() +
+  # ylim(-2,2) +
+  scale_fill_brewer(palette = "Set2") +
+  theme_classic()
+
+gecoDelta %>% 
+  ggplot(aes(y=deltaScore, x=vocab_size)) +
+  geom_boxplot() +
+  # ylim(-2,2) +
+  theme_classic()
+
+gecoDelta %>% 
+  ggplot(aes(y=deltaScore, x=vocab_size)) +
+  geom_violin() +
+  theme_classic()
+
+gecoDelta %>% 
+  ggplot(aes(y=deltaScore, x=vocab_size, fill=label)) +
+  geom_violin() +
+  scale_fill_brewer(palette = "Set2") +
+  labs(
+    y = "\u0394Surprisal ",
+    color = "Label"
+  ) +
+  theme_classic() +
+  theme(
+    legend.title = element_text(size = 7),
+    legend.text = element_text(size = 7),
+    plot.title = element_text(hjust = 0.5, size = 12),
+    axis.title.x = element_blank()
+  ) 
+
+gecoDelta %>% 
+  ggplot(aes(x = vocab_size, y = deltaScore)) +
+  stat_summary(geom="point", fun.data = mean_cl_normal, size=3) +
+  stat_summary(geom="errorbar", fun.data=mean_cl_normal, width=0.2) +
+  scale_color_brewer(palette = "Set2") +
+  theme_classic()
+
+gecoDelta %>% 
+  ggplot(aes(x = vocab_size, y = deltaScore, color=label)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=1) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.1) +
+  scale_color_brewer(palette = "Set2") +
+  labs(
+    y = "\u0394Surprisal ",
+    color = "Label"
+  ) +
+  theme_classic() +
+  theme(
+    legend.title = element_text(size = 7),
+    legend.text = element_text(size = 7),
+    plot.title = element_text(hjust = 0.5, size = 12),
+    axis.title.x = element_blank()
+  ) 
+```
+
+```{r}
+geco_gold_plot <- gecoDelta %>% 
+  mutate(changeBin = factor(changeBin, levels = c("split,split", "morph,vocab", "alien,vocab", "n.a,vocab", "nonsplit,nonsplit"), labels = c("Stay Split", "MorphToVocab", "AlienToVocab", "NAToVocab", "Stay Unsplit"))) %>%
+  ggplot(aes(x = vocab_size, y = deltaScore, color=changeBin)) +
+  stat_summary(geom="point", position = position_dodge(width = 0.5), fun.data = mean_cl_normal, size=0.7) +
+  stat_summary(geom="errorbar", position = position_dodge(width = 0.5), fun.data=mean_cl_normal, width=0.3) +
+  scale_color_brewer(palette = "Set2") +
+  labs(
+    y = "\u0394Surprisal ",
+    color = "Label Change"
+  ) +
+  geom_hline(yintercept=0) +
+  guides(color = guide_legend(nrow = 2, byrow = TRUE)) +
+  theme_classic() +
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 5),
+    legend.text = element_text(size = 5),
+    legend.position = "bottom",
+    legend.margin=margin(),
+    legend.key.spacing = unit(2, "pt"),
+    legend.key.height = unit(0.3, "cm"),
+    axis.title.x = element_blank()
+  ) 
+
+geco_gold_plot
+ggsave(geco_gold_plot,
+       filename = "./figures/deltaSuprisalGECO.pdf",
+       device = cairo_pdf,
+       height = 10, width = 7.7, units = "cm")
+```
+
+

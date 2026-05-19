@@ -1,0 +1,118 @@
+---
+title: "Tokenizer Analysis"
+output: html_document
+date: "2024-06-11"
+---
+
+# Tokenizer Analysis
+
+An analysis of the 100 tokenizers trained in Experiment 1 to validate our vocab-size analyses. 
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(readr)
+library(ggplot2)
+library("RColorBrewer")
+```
+
+```{r}
+tokens <- read_csv("../../csv/tokenizer100M.csv")
+tokensClean <- arrange(tokens, vocab_size)
+```
+
+```{r}
+ratio_plot <- ggplot(tokensClean, aes(x=vocab_size, y=token2Word_ratio)) + 
+  geom_point(size=0.5) + 
+  labs(y="Tokens per Word", x="Vocabulary Size") + 
+  theme_classic() +
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 5),
+    legend.text = element_text(size = 5),
+    legend.position = "bottom",
+    legend.margin=margin(),
+    legend.key.spacing = unit(2, "pt"),
+    legend.key.height = unit(0.3, "cm"),
+    axis.title.x = element_blank()
+  ) 
+
+ratio_plot
+ggsave(ratio_plot,
+       filename = "../figures/tokenRatio.pdf",
+       device = "pdf",
+       height = 6, width = 7.7, units = "cm")
+```
+
+```{r}
+ggplot(tokensClean, aes(x=vocab_size, y=wordSplit2Word_ratio)) + 
+  geom_point() + 
+  labs(y="% of words being split") + 
+  geom_smooth(se=FALSE) +
+  theme_classic() +
+  theme(
+    axis.title.x = element_blank()
+  ) 
+
+```
+
+```{r}
+label_plot <- tokensClean %>% 
+  pivot_longer(cols=c(unsplit_count, morph_count, alien_count, na_count), names_to = "label", values_to = "count") %>%
+  mutate(label = factor(label, levels = c("na_count", "alien_count", "morph_count", "unsplit_count"), labels = c("NA", "Alien", "Morphological", "Vocab"))) %>% 
+  ggplot(aes(x=vocab_size, y=count, fill=label)) + 
+  geom_histogram(stat = "identity") + 
+  theme_classic() + 
+  scale_fill_brewer(palette="Spectral") +
+  labs(y="# Words", x="Vocabulary Size", fill="") + 
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 5),
+    legend.text = element_text(size = 5),
+    legend.position = "bottom",
+    legend.margin=margin(),
+    legend.key.spacing = unit(2, "pt"),
+    legend.key.height = unit(0.3, "cm"),
+    axis.title.x = element_blank()
+  ) 
+
+label_plot
+
+ggsave(label_plot, 
+       filename = "../figures/labelCount.pdf",
+       device = "pdf",
+       height = 6, width = 7.7, units = "cm")
+
+```
+
+```{r}
+alien_morph_plot <- tokensClean %>% 
+  mutate(alien_ratio=alien_count/(number_of_word_split-na_count), morph_ratio=morph_count/(number_of_word_split-na_count)) %>%
+  pivot_longer(cols=c(morph_ratio, alien_ratio), names_to = "label", values_to = "count") %>%
+  mutate(label = factor(label, levels = c("alien_ratio", "morph_ratio"), labels = c("Alien", "Morphological"))) %>%
+  ggplot(aes(x=vocab_size, y=count, fill=label)) + 
+  geom_histogram(stat = "identity") +
+  scale_fill_brewer(palette="Spectral") +
+  labs(y="% Split Words", fill="") +
+  theme_classic() +
+  theme(
+    text = element_text(size=9),
+    legend.title = element_text(size = 5),
+    legend.text = element_text(size = 5),
+    legend.position = "bottom",
+    legend.margin=margin(),
+    legend.key.spacing = unit(2, "pt"),
+    legend.key.height = unit(0.3, "cm"),
+    axis.title.x = element_blank()
+  ) 
+
+alien_morph_plot
+
+ggsave(alien_morph_plot, 
+       filename = "../figures/splitRatio.pdf",
+       device = "pdf",
+       height = 6, width = 7.7, units = "cm")
+```
+```
+
+
